@@ -1,39 +1,20 @@
 { self, inputs, ... }:
 {
-  flake.homeModules.mango =
-    {
-      pkgs,
-      config,
-      lib,
-      ...
-    }:
-    let
-      mango_config = "${config.home.homeDirectory}/nixos-config/modules/features/mango/mango.conf";
-      create_symlink = path: config.lib.file.mkOutOfStoreSymlink path;
-    in
-    {
-      xdg.configFile."mango/mango.conf" = {
-        source = create_symlink mango_config;
-        force = true; # mango.conf will always be the source of truth
-      };
-
-      xdg.configFile."mango/config.conf".force = true;
-
-      wayland.windowManager.mango = {
-        enable = true;
-        autostart_sh = ''
-          noctalia-shell
-        '';
-        extraConfig = ''
-          source=~/.config/mango/mango.conf
-        '';
-      };
-
-    };
-
   flake.nixosModules.mango =
     { pkgs, lib, ... }:
     {
+      # config lives in dotfiles/mango/config.conf (see the dotfiles module)
+
+      # started from the config's exec_once; pulls in graphical-session.target
+      # so user services bound to the graphical session start under mango
+      systemd.user.targets.mango-session = {
+        description = "mango compositor session";
+        documentation = [ "man:systemd.special(7)" ];
+        bindsTo = [ "graphical-session.target" ];
+        wants = [ "graphical-session-pre.target" ];
+        after = [ "graphical-session-pre.target" ];
+      };
+
       environment.systemPackages = with pkgs; [
         foot
         rofi

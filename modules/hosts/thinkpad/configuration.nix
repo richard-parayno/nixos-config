@@ -18,7 +18,6 @@ in
     }:
     {
       imports = [
-        inputs.home-manager.nixosModules.home-manager
         self.nixosModules.thinkpad-hardware # hardware configuration
         self.nixosModules.user # user account
         # self.nixosModules.niri # window manager
@@ -35,12 +34,6 @@ in
         self.nixosModules.openmw # OpenMW and modding tools
 
       ];
-
-      home-manager = {
-        useGlobalPkgs = true;
-        useUserPackages = true;
-        users.${userName}.imports = [ self.homeModules.${userName} ];
-      };
 
       # use agenix
       age.secrets.github-pat.file = self + /secrets/github-pat.age;

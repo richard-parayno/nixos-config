@@ -1,0 +1,18 @@
+[user]
+	name = Richard Parayno
+	email = broodheart@gmail.com
+	signingKey = /home/richard/.ssh/id_ed25519.pub
+
+[gpg]
+	format = ssh
+
+[commit]
+	gpgSign = true
+
+[tag]
+	gpgSign = true
+
+# the empty helper clears any earlier helper so only gh answers for GitHub
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential

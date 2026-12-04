@@ -23,6 +23,7 @@
         unrar
         wget
         git
+        gh
         btop
         gnupg
         pinentry-all
@@ -139,9 +140,21 @@
         ];
       };
 
+      # identity, signing and the gh credential helper live in dotfiles/git/config
+      programs.git = {
+        enable = true;
+        lfs.enable = true;
+      };
+
+      # ghostty ships a D-Bus activated user unit; registering it lets new
+      # windows open in the already-running instance
+      systemd.packages = [ pkgs.ghostty ];
+      services.dbus.packages = [ pkgs.ghostty ];
+
       # shells
       programs.zsh.enable = true;
       programs.fish.enable = true;
+      programs.zoxide.enable = true;
 
       # prompt
       programs.starship.enable = true;

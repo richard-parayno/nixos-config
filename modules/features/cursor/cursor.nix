@@ -6,26 +6,18 @@
       packages.kitasan-black = pkgs.callPackage ../../../packages/kitasan-black { };
     };
 
-  flake.nixosModules.cursor = { pkgs, ... }: {
-    environment.systemPackages = with pkgs; [
-      self.packages.${pkgs.stdenv.hostPlatform.system}.kitasan-black
-    ];
-  };
-
-  flake.homeModules.cursor =
+  flake.nixosModules.cursor =
     { pkgs, ... }:
     {
-      home.pointerCursor = {
-        enable = true;
-        gtk.enable = true;
-        x11.enable = true;
-        name = "Kitasan-Black";
-        size = 40;
-        package = self.packages.${pkgs.stdenv.hostPlatform.system}.kitasan-black;
-      };
+      environment.systemPackages = [
+        self.packages.${pkgs.stdenv.hostPlatform.system}.kitasan-black
+      ];
 
-      # Plasma's cursor settings rewrite this file as a real (read-only) file,
-      # which made every home-manager activation fail with "would be clobbered".
-      xdg.dataFile."icons/default/index.theme".force = true;
+      # system-wide default (icons/default/index.theme in the system profile);
+      # a theme picked in Plasma's settings still overrides it per user
+      xdg.icons.fallbackCursorThemes = [ "Kitasan-Black" ];
+
+      # XCURSOR_SIZE is set per host
+      environment.sessionVariables.XCURSOR_THEME = "Kitasan-Black";
     };
 }

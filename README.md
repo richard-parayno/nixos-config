@@ -23,3 +23,12 @@ If you have NH:
 
 If you don't have NH:
 `sudo nixos-rebuild switch --flake /home/{your-username}/nixos-config#thinkpad`
+
+## Dotfiles
+App and window manager configs live as plain files in `dotfiles/`, laid out like `~/.config` (e.g. `dotfiles/mango/config.conf` is `~/.config/mango/config.conf`). There's no home-manager; `modules/system/dotfiles.nix` symlinks every file in `dotfiles/` into `~/.config`, pointing at the checkout rather than the Nix store.
+
+- the links point at `~/nixos-config/dotfiles/...`, so the repo has to be cloned to `~/nixos-config`
+- editing a dotfile takes effect right away, no rebuild needed
+- adding a new dotfile needs one rebuild to create its link (then log out and back in, or run `systemd-tmpfiles --user --create`)
+- new files have to be `git add`ed before rebuilding, since flakes ignore untracked files
+- if an app replaces a link with its own file, the link gets put back on the next login, so make lasting changes in `dotfiles/`

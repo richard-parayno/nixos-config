@@ -4,42 +4,6 @@
   ...
 }:
 {
-  flake.homeModules.niri =
-    {
-      pkgs,
-      config,
-      lib,
-      ...
-    }:
-    let
-      niri_config = "${config.home.homeDirectory}/nixos-config/modules/features/niri/niri-config.kdl";
-      create_symlink = path: config.lib.file.mkOutOfStoreSymlink path;
-    in
-    {
-      # use symlink config for now while i haven't finalized the niri conf
-      xdg.configFile."niri/config.kdl" = {
-        source = create_symlink niri_config;
-        force = true; # niri-config.kdl will always be the source of truth
-      };
-
-      xdg.portal = {
-        enable = true;
-        extraPortals = with pkgs; [
-          kdePackages.xdg-desktop-portal-kde
-          xdg-desktop-portal-gtk
-          xdg-desktop-portal-gnome
-          xdg-desktop-portal-wlr
-        ];
-        config = {
-          niri = {
-            "org.freedesktop.impl.portal.ScreenCast" = "gnome";
-            "org.freedesktop.impl.portal.Screenshot" = "gnome";
-            "org.freedesktop.impl.portal.RemoteDesktop" = "gnome";
-            "org.freedesktop.impl.portal.FileChooser" = "gnome";
-          };
-        };
-      };
-    };
   flake.nixosModules.niri =
     { pkgs, lib, ... }:
     {
@@ -79,6 +43,26 @@
         # package = self.packages.${pkgs.stdenv.hostPlatform.system}.myNiri;
       };
 
+      # config lives in dotfiles/niri/config.kdl (see the dotfiles module)
+
+      xdg.portal = {
+        enable = true;
+        extraPortals = with pkgs; [
+          kdePackages.xdg-desktop-portal-kde
+          xdg-desktop-portal-gtk
+          xdg-desktop-portal-gnome
+          xdg-desktop-portal-wlr
+        ];
+        config = {
+          niri = {
+            "org.freedesktop.impl.portal.ScreenCast" = "gnome";
+            "org.freedesktop.impl.portal.Screenshot" = "gnome";
+            "org.freedesktop.impl.portal.RemoteDesktop" = "gnome";
+            "org.freedesktop.impl.portal.FileChooser" = "gnome";
+          };
+        };
+      };
+
       environment.sessionVariables = {
         XDG_CURRENT_DESKTOP = "niri";
         QT_QPA_PLATFORM = "wayland";
@@ -94,7 +78,7 @@
         inherit pkgs;
 
         # "config.kdl" = {
-        #   content = builtins.readFile ./niri-config.kdl;
+        #   content = builtins.readFile ../../../dotfiles/niri/config.kdl;
         # };
         # settings = {
 

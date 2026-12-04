@@ -1,0 +1,7 @@
+{
+  "bind": "127.0.0.1:44950",
+  "use_system_fonts": true,
+  "font_directories": ["/run/current-system/sw/share/X11/fonts"],
+  "enable_font_rescan": true,
+  "enable_font_preview": true
+}

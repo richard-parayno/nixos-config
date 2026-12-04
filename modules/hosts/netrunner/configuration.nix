@@ -16,7 +16,6 @@ in
     }:
     {
       imports = [
-        inputs.home-manager.nixosModules.home-manager
         self.nixosModules.netrunner-hardware
         self.nixosModules.user
         self.nixosModules.common-system-config
@@ -29,14 +28,6 @@ in
         self.nixosModules.vr # vr support
         self.nixosModules.sunshine
       ];
-
-      home-manager = {
-        useGlobalPkgs = true;
-        useUserPackages = true;
-        users.${userName}.imports = [ self.homeModules.${userName} ];
-        backupFileExtension = "hm-bak";
-        overwriteBackup = true;
-      };
 
       # rex shared server; members of the rex group can connect
       services.rex.enable = true;
