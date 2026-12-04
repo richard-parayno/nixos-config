@@ -57,7 +57,7 @@
         claude-code
         amp-cli
         # dev utils
-        inputs.nodejs-nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_latest
+        nodejs_latest
         python315
         bun
         hugo

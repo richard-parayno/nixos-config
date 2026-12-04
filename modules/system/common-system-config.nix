@@ -50,21 +50,6 @@
       nix.daemonIOSchedClass = "best-effort";
       nix.daemonIOSchedPriority = 7;
 
-      # pyopenjtalk-plus 0.4.1-post9: test_run_njd_from_mecab_invalid_input fails on
-      # python 3.14 (breaks calibre via piper-tts); drop once fixed upstream
-      nixpkgs.overlays = [
-        (final: prev: {
-          # speechd stopped shipping python bindings (nixpkgs#577420, fixed on master);
-          # calibre's install check imports them. drop once the fix reaches unstable
-          calibre = prev.calibre.overrideAttrs { doInstallCheck = false; };
-          pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
-            (pyFinal: pyPrev: {
-              pyopenjtalk-plus = pyPrev.pyopenjtalk-plus.overridePythonAttrs { doCheck = false; };
-            })
-          ];
-        })
-      ];
-
       nix.settings.trusted-users = [
         "root"
         "richard"
@@ -110,9 +95,6 @@
 
       # Allow unfree packages
       nixpkgs.config.allowUnfree = true;
-      nixpkgs.config.permittedInsecurePackages = [
-        "electron-39.8.10"
-      ];
 
       # for iphones
       services.usbmuxd.enable = true;
