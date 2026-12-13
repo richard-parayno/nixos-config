@@ -22,7 +22,7 @@ in
         self.nixosModules.mango # mango wm
         self.nixosModules.plasma # kde plasma
         # self.nixosmodules.gnome # gnome
-        self.nixosModules.noctalia # noctalia-shell
+        self.nixosModules.noctalia # noctalia
         self.nixosModules.gaming # gaming packages
         # self.nixosModules.openmw # OpenMW and modding tools
         self.nixosModules.vr # vr support

@@ -26,7 +26,7 @@ in
         # self.nixosModules.gnome # gnome
         # self.nixosModules.ly # login manager
         # self.nixosModules.dms # dank-material-shell
-        self.nixosModules.noctalia # noctalia-shell
+        self.nixosModules.noctalia # noctalia
         self.nixosModules.fprint # fingerprint reader
         self.nixosModules.common-system-config # common system-level settings
         self.nixosModules.tlp # power config

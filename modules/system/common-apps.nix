@@ -34,10 +34,7 @@
       # };
 
       environment.systemPackages = with pkgs; [
-        (discord.override {
-          withOpenASAR = true;
-          withVencord = true;
-        })
+        discord
         slack
         telegram-desktop
         spotify
