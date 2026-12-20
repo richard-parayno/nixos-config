@@ -15,7 +15,6 @@
         self.nixosModules.browser # browsers
         self.nixosModules.fonts # font packages and fontconfig
         self.nixosModules.cursor # cursor install
-        self.nixosModules.figma-agent # local font access for figma
         self.nixosModules.dotfiles # link dotfiles/ into ~/.config
         self.nixosModules.usenet # usenet
         self.nixosModules.common-utils # common system packages

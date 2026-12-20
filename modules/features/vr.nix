@@ -10,6 +10,14 @@
       programs.alvr = {
         enable = true;
         openFirewall = true;
+        # ALVR pins ffmpeg 6.0, whose libsvtav1 wrapper doesn't compile against svt-av1 >= 3.0.
+        # ALVR encodes on the GPU (NVENC/VAAPI), so drop the SVT-AV1 software encoder.
+        # TODO: remove once nixpkgs fixes alvr's ffmpeg.
+        package = pkgs.alvr.override {
+          ffmpeg-alvr = pkgs.callPackage "${pkgs.path}/pkgs/by-name/al/alvr/ffmpeg.nix" {
+            ffmpeg_6 = pkgs.ffmpeg_6.override { withSvtav1 = false; };
+          };
+        };
       };
       services.wivrn = {
         enable = true;

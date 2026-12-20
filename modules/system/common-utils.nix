@@ -43,6 +43,9 @@
       # enable nh (nix helper)
       programs.nh = {
         enable = true;
+        # lets `nh os switch` run without a path (sets NH_FLAKE)
+        # TODO: derive from a shared username once that design is settled
+        flake = "/home/richard/nixos-config";
         clean.enable = true;
         clean.extraArgs = "--keep-since 4d --keep 3";
       };

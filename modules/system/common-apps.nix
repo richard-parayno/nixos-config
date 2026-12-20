@@ -38,6 +38,7 @@
         slack
         telegram-desktop
         spotify
+        cider-2
         libreoffice-qt
         obsidian
         # logseq
