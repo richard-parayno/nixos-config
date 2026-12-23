@@ -36,6 +36,7 @@
       environment.systemPackages = with pkgs; [
         discord
         (callPackage ../../packages/discord-phoenix { })
+        chatgpt
         slack
         telegram-desktop
         spotify
