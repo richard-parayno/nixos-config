@@ -92,7 +92,7 @@ in
         __GLX_VENDOR_LIBRARY_NAME = "nvidia";
         # gdm specific
         GSK_RENDERER = "ngl";
-        XCURSOR_SIZE = "16";
+        XCURSOR_SIZE = "32";
         __GL_SHADER_DISK_CACHE_SIZE = "12000000000";
       };
 
