@@ -18,6 +18,8 @@
       environment.systemPackages = [
         raceiq
         winecarte
+        (pkgs.writeShellScriptBin "raceiq-start" "exec systemctl --user start raceiq")
+        (pkgs.writeShellScriptBin "raceiq-stop" "exec systemctl --user stop raceiq")
       ];
 
       # dashboard on http://127.0.0.1:3117, laps in ~/RaceIQ
