@@ -1,0 +1,329 @@
+diff --git a/apps/backend/src/runtime/native-sources.ts b/apps/backend/src/runtime/native-sources.ts
+index 392f52d..3d573fd 100644
+--- a/apps/backend/src/runtime/native-sources.ts
++++ b/apps/backend/src/runtime/native-sources.ts
+@@ -49,10 +49,32 @@ export function startNativeSourceSupervisor(
+   };
+ 
+   // E2E harnesses inject their own sources; they must still be stopped on shutdown.
+-  const pollingEnabled = IS_WINDOWS && process.env.RACEIQ_E2E !== "1";
++  // On Linux, Winecarte bridges the shared memory of the AMS2 and LMU Proton games.
++  const bridged = process.platform === "linux";
++  const pollingEnabled = (IS_WINDOWS || bridged) && process.env.RACEIQ_E2E !== "1";
+   let wasAccRunning = false;
+-  if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2) — 2s poll`);
++  if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (${bridged ? "lmu, ams2" : "acc, ac-evo, iracing, lmu, ams2"}) — 2s poll`);
++  const superviseBridgeable = (): void => {
++    trackStop(superviseSource(
++      isGameRunning("ams2") || recordingGameId === "ams2", "AMS2",
++      () => new AMS2TelemetrySource({ recordingEnabled: recordingGameId === "ams2", ports: backendGameHostPorts }),
++      getAms2Source, setAms2Source,
++    ));
++    trackStop(superviseSource(
++      isGameRunning("lmu") || recordingGameId === "lmu",
++      recordingGameId === "lmu" && !isGameRunning("lmu") ? "LMU recording" : "LMU",
++      () => new LMUTelemetrySource({
++        recordingEnabled: recordingGameId === "lmu",
++        // Dump mode also copies raw game memory; the production reader is wrapped, not changed.
++        reader: recordingGameId === "lmu" ? createLMUDumpReader() : undefined,
++        ports: backendGameHostPorts,
++      }),
++      getLmuSource,
++      setLmuSource,
++    ));
++  };
+   const pollTimer = pollingEnabled ? setInterval(() => {
++    if (bridged) return superviseBridgeable();
+     const accRunning = isGameRunning("acc");
+     if (accRunning) {
+       void accBroadcastClient.start().catch((error) => console.error("[ACC Broadcast] Start failed:", error));
+@@ -90,23 +112,7 @@ export function startNativeSourceSupervisor(
+       getIracingSource,
+       setIracingSource,
+     ));
+-    trackStop(superviseSource(
+-      isGameRunning("ams2") || recordingGameId === "ams2", "AMS2",
+-      () => new AMS2TelemetrySource({ recordingEnabled: recordingGameId === "ams2", ports: backendGameHostPorts }),
+-      getAms2Source, setAms2Source,
+-    ));
+-    trackStop(superviseSource(
+-      isGameRunning("lmu") || recordingGameId === "lmu",
+-      recordingGameId === "lmu" && !isGameRunning("lmu") ? "LMU recording" : "LMU",
+-      () => new LMUTelemetrySource({
+-        recordingEnabled: recordingGameId === "lmu",
+-        // Dump mode also copies raw game memory; the production reader is wrapped, not changed.
+-        reader: recordingGameId === "lmu" ? createLMUDumpReader() : undefined,
+-        ports: backendGameHostPorts,
+-      }),
+-      getLmuSource,
+-      setLmuSource,
+-    ));
++    superviseBridgeable();
+   }, SOURCE_POLL_MS) : undefined;
+ 
+   return {
+diff --git a/packages/backend-core/games/running-game.ts b/packages/backend-core/games/running-game.ts
+index ae14049..c80d8ae 100644
+--- a/packages/backend-core/games/running-game.ts
++++ b/packages/backend-core/games/running-game.ts
+@@ -1,4 +1,5 @@
+ import { exec } from "node:child_process";
++import { readFileSync, readdirSync } from "node:fs";
+ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
+ import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+ 
+@@ -23,7 +24,24 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
+ let _processNames: Set<string> = new Set();
+ let _refreshing = false;
+ 
++/** Windows programs running under Wine, whose argv[0] is a Windows path. */
++function wineProcessNames(): Set<string> {
++  const names = new Set<string>();
++  for (const pid of readdirSync("/proc")) {
++    if (!/^\d+$/.test(pid)) continue;
++    try {
++      const image = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0", 1)[0]!.split(/[\\/]/).at(-1)!;
++      if (/\.exe$/i.test(image)) names.add(image.slice(0, -4).toLowerCase());
++    } catch { /* exited during the scan */ }
++  }
++  return names;
++}
++
+ function refreshProcessCache(): void {
++  if (process.platform === "linux") {
++    _processNames = wineProcessNames();
++    return;
++  }
+   if (_refreshing) return;
+   _refreshing = true;
+   exec(
+diff --git a/packages/game-ams2/src/memory-reader.ts b/packages/game-ams2/src/memory-reader.ts
+index 1be0bf8..4a7a481 100644
+--- a/packages/game-ams2/src/memory-reader.ts
++++ b/packages/game-ams2/src/memory-reader.ts
+@@ -1,4 +1,5 @@
+ import type * as BunFFI from "bun:ffi";
++import { LinuxSharedMemory } from "@raceiq/game-sdk/games/shared/linux-shared-memory";
+ import { AMS2_MAPPING_NAME, AMS2_MEMORY_SIZE, AMS2_LAYOUT } from "./layout";
+ import { AMS2_MAX_MEMORY_BYTES } from "@raceiq/capture-formats/ams2/dump";
+ 
+@@ -35,6 +36,7 @@ export class AMS2SharedMemoryReader {
+   private kernel32: Kernel32Library | null = null;
+   private ffiPointer: typeof BunFFI.ptr | null = null;
+   private mapped: MappedHandles | null = null;
++  private bridged: LinuxSharedMemory | null = null;
+   private snapshot = Buffer.allocUnsafe(AMS2_MEMORY_SIZE);
+   private verificationSnapshot = Buffer.allocUnsafe(AMS2_MEMORY_SIZE);
+   private retryTimer: ReturnType<typeof setInterval> | null = null;
+@@ -52,7 +54,7 @@ export class AMS2SharedMemoryReader {
+   getDiagnostics(): AMS2ReadDiagnostics { return { ...this.diagnostics }; }
+ 
+   get connected(): boolean {
+-    return this.mapped !== null;
++    return this.mapped !== null || this.bridged !== null;
+   }
+ 
+   start(): void {
+@@ -74,17 +76,17 @@ export class AMS2SharedMemoryReader {
+ 
+   readLatest(): Buffer | null {
+     const mapped = this.mapped;
+-    if (!mapped || !this.kernel32 || !this.ffiPointer) {
++    if (!this.bridged && (!mapped || !this.kernel32 || !this.ffiPointer)) {
+       this.diagnostics.disconnected++;
+       return null;
+     }
+ 
+     // Require identical full snapshots with the same even writer sequence.
+     const sequence = AMS2_LAYOUT.mSequenceNumber;
+-    this.copyMappedMemory(this.snapshot, mapped.dataView);
++    if (!this.copyMemory(this.snapshot)) return null;
+     const before = this.snapshot.readUInt32LE(sequence);
+     if (before & 1) { this.diagnostics.writerBusy++; return null; }
+-    this.copyMappedMemory(this.verificationSnapshot, mapped.dataView);
++    if (!this.copyMemory(this.verificationSnapshot)) return null;
+     if (this.verificationSnapshot.readUInt32LE(sequence) !== before) {
+       this.diagnostics.sequenceChanged++;
+       return null;
+@@ -98,8 +100,10 @@ export class AMS2SharedMemoryReader {
+     return Buffer.from(this.snapshot);
+   }
+ 
+-  private copyMappedMemory(destination: Buffer, source: number): void {
+-    this.kernel32!.symbols.RtlCopyMemory(this.ffiPointer!(destination), source, destination.length);
++  private copyMemory(destination: Buffer): boolean {
++    if (this.bridged) return this.bridged.read(destination);
++    this.kernel32!.symbols.RtlCopyMemory(this.ffiPointer!(destination), this.mapped!.dataView, destination.length);
++    return true;
+   }
+ 
+   private loadKernel32(): void {
+@@ -137,9 +141,20 @@ export class AMS2SharedMemoryReader {
+     this.ffiPointer = ptr;
+   }
+ 
++  private tryConnectBridge(): void {
++    if (this.bridged?.live) return;
++    this.disconnect();
++    this.bridged = LinuxSharedMemory.open(this.mappingName, AMS2_MEMORY_SIZE, AMS2_MAX_MEMORY_BYTES);
++    if (!this.bridged) return;
++    this.snapshot = Buffer.allocUnsafe(this.bridged.size);
++    this.verificationSnapshot = Buffer.allocUnsafe(this.bridged.size);
++    console.log(`[AMS2] Connected to bridged PCars2 shared memory (${this.bridged.size} bytes)`);
++  }
++
+   private tryConnect(): void {
+     if (!this.running || this.mapped) return;
+     try {
++      if (process.platform === "linux") return this.tryConnectBridge();
+       this.loadKernel32();
+       const kernel32 = this.kernel32;
+       const pointer = this.ffiPointer;
+@@ -186,6 +201,8 @@ export class AMS2SharedMemoryReader {
+   }
+ 
+   private disconnect(): void {
++    this.bridged?.close();
++    this.bridged = null;
+     const mapped = this.mapped;
+     if (!mapped || !this.kernel32) return;
+     this.kernel32.symbols.UnmapViewOfFile(mapped.dataView);
+diff --git a/packages/game-lmu/src/memory-reader.ts b/packages/game-lmu/src/memory-reader.ts
+index 5deac32..5e9b4a2 100644
+--- a/packages/game-lmu/src/memory-reader.ts
++++ b/packages/game-lmu/src/memory-reader.ts
+@@ -1,4 +1,5 @@
+ import type * as BunFFI from "bun:ffi";
++import { LinuxSharedMemory } from "@raceiq/game-sdk/games/shared/linux-shared-memory";
+ import {
+   LMU_MAX_VEHICLES,
+   LMU_MAPPING_NAME,
+@@ -62,6 +63,7 @@ export class LMUSharedMemoryReader {
+   private kernel32: Kernel32Library | null = null;
+   private ffiPointer: typeof BunFFI.ptr | null = null;
+   private mapped: MappedHandles | null = null;
++  private bridged: LinuxSharedMemory | null = null;
+   private readonly snapshot = Buffer.allocUnsafe(LMU_SHARED_MEMORY_SIZE);
+   private readonly verificationSnapshot = Buffer.allocUnsafe(
+     LMU_SHARED_MEMORY_SIZE,
+@@ -70,7 +72,7 @@ export class LMUSharedMemoryReader {
+   private running = false;
+ 
+   get connected(): boolean {
+-    return this.mapped !== null;
++    return this.mapped !== null || this.bridged !== null;
+   }
+ 
+   start(): void {
+@@ -92,23 +94,24 @@ export class LMUSharedMemoryReader {
+ 
+   readLatest(): Buffer | null {
+     const mapped = this.mapped;
+-    if (!mapped || !this.kernel32 || !this.ffiPointer) return null;
++    if (!this.bridged && (!mapped || !this.kernel32 || !this.ffiPointer)) return null;
+ 
+     // Bun FFI cannot call Windows Interlocked* intrinsics used by Studio 397's
+     // C++ sample lock. Two back-to-back copies plus equality checks over every
+     // consumed region reject snapshots modified during capture without blocking
+     // Bun's main thread on LMU's event or lock.
+-    this.copyMappedMemory(this.snapshot, mapped.dataView);
+-    this.copyMappedMemory(this.verificationSnapshot, mapped.dataView);
++    if (!this.copyMemory(this.snapshot) || !this.copyMemory(this.verificationSnapshot)) return null;
+     return this.consumedRegionsMatch() ? this.snapshot : null;
+   }
+ 
+-  private copyMappedMemory(destination: Buffer, source: number): void {
++  private copyMemory(destination: Buffer): boolean {
++    if (this.bridged) return this.bridged.read(destination);
+     this.kernel32!.symbols.RtlCopyMemory(
+       this.ffiPointer!(destination),
+-      source,
++      this.mapped!.dataView,
+       LMU_SHARED_MEMORY_SIZE,
+     );
++    return true;
+   }
+ 
+   private consumedRegionsMatch(): boolean {
+@@ -146,9 +149,17 @@ export class LMUSharedMemoryReader {
+     this.ffiPointer = ptr;
+   }
+ 
++  private tryConnectBridge(): void {
++    if (this.bridged?.live) return;
++    this.disconnect();
++    this.bridged = LinuxSharedMemory.open(LMU_MAPPING_NAME, LMU_SHARED_MEMORY_SIZE);
++    if (this.bridged) console.log("[LMU] Connected to bridged LMU_Data shared memory");
++  }
++
+   private tryConnect(): void {
+     if (!this.running || this.mapped) return;
+     try {
++      if (process.platform === "linux") return this.tryConnectBridge();
+       this.loadKernel32();
+       const kernel32 = this.kernel32;
+       const pointer = this.ffiPointer;
+@@ -189,6 +200,8 @@ export class LMUSharedMemoryReader {
+   }
+ 
+   private disconnect(): void {
++    this.bridged?.close();
++    this.bridged = null;
+     const mapped = this.mapped;
+     if (!mapped || !this.kernel32) return;
+     this.kernel32.symbols.UnmapViewOfFile(mapped.dataView);
+diff --git a/packages/game-sdk/package.json b/packages/game-sdk/package.json
+index 7641906..5da36ac 100644
+--- a/packages/game-sdk/package.json
++++ b/packages/game-sdk/package.json
+@@ -18,6 +18,7 @@
+     "./experiments/auto-exclude": "./src/experiments/auto-exclude.ts",
+     "./games/host-ports": "./src/games/host-ports.ts",
+     "./games/registry": "./src/games/registry.ts",
++    "./games/shared/linux-shared-memory": "./src/games/shared/linux-shared-memory.ts",
+     "./games/shared/native-capture-rate-limiter": "./src/games/shared/native-capture-rate-limiter.ts",
+     "./games/shared/pipeline": "./src/games/shared/pipeline.ts",
+     "./games/shared/win-timer-resolution": "./src/games/shared/win-timer-resolution.ts",
+diff --git a/packages/game-sdk/src/games/shared/linux-shared-memory.ts b/packages/game-sdk/src/games/shared/linux-shared-memory.ts
+new file mode 100644
+index 0000000..fa40a0b
+--- /dev/null
++++ b/packages/game-sdk/src/games/shared/linux-shared-memory.ts
+@@ -0,0 +1,37 @@
++import { closeSync, fstatSync, openSync, readSync } from "node:fs";
++
++/**
++ * A Proton game's named mapping, mirrored to /dev/shm by Winecarte
++ * (https://github.com/srounce/winecarte).
++ */
++export class LinuxSharedMemory {
++  private constructor(private fd: number, readonly size: number) {}
++
++  /** Null until the bridge has created a file of at least `minBytes`. */
++  static open(name: string, minBytes: number, maxBytes = Number.MAX_SAFE_INTEGER): LinuxSharedMemory | null {
++    let fd: number;
++    try {
++      fd = openSync(`/dev/shm/${name}`, "r");
++    } catch (error) {
++      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
++      throw error;
++    }
++    const { size } = fstatSync(fd);
++    if (size >= minBytes && size <= maxBytes) return new LinuxSharedMemory(fd, size);
++    closeSync(fd);
++    return null;
++  }
++
++  /** False once the bridge has removed the file; a restarted bridge makes a new one. */
++  get live(): boolean {
++    return fstatSync(this.fd).nlink > 0;
++  }
++
++  read(destination: Buffer): boolean {
++    return readSync(this.fd, destination, 0, destination.length, 0) === destination.length;
++  }
++
++  close(): void {
++    closeSync(this.fd);
++  }
++}

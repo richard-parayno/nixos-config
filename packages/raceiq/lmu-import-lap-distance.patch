@@ -1,0 +1,31 @@
+--- a/packages/game-lmu/src/import-duckdb.ts
++++ b/packages/game-lmu/src/import-duckdb.ts
+@@ -392,6 +392,19 @@
+   return found >= 0 ? entries[found]! : null;
+ }
+ 
++/**
++ * "Lap" events fall between the 10 Hz "Lap Dist" samples, so a lap would open with
++ * the end of the previous one and measure 0 m. Hold 0 until its first own sample.
++ */
++function lapDistance(loaded: LoadedLMUDuckDB, time: number): number {
++  const distance = continuousValue(loaded, "Lap Dist", time);
++  const lapStart = eventEntry(loaded, "Lap", time)?.timestamp;
++  const frequency = loaded.continuous.get("Lap Dist")?.frequency;
++  if (lapStart === undefined || !frequency) return distance;
++  const heldOver = time - lapStart < 1 / frequency && distance > loaded.trackLengthM / 2;
++  return heldOver ? 0 : distance;
++}
++
+ function eventValue(
+   loaded: LoadedLMUDuckDB,
+   name: string,
+@@ -701,7 +714,7 @@
+     LMU_SCORING_VEHICLE.sector,
+   );
+   scoring.writeDoubleLE(
+-    continuousValue(loaded, "Lap Dist", time),
++    lapDistance(loaded, time),
+     LMU_SCORING_VEHICLE.lapDistance,
+   );
+   scoring.writeDoubleLE(
