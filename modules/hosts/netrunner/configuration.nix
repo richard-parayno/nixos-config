@@ -24,6 +24,7 @@ in
         # self.nixosmodules.gnome # gnome
         self.nixosModules.noctalia # noctalia
         self.nixosModules.gaming # gaming packages
+        self.nixosModules.raceiq # AMS2 and LMU telemetry
         # self.nixosModules.openmw # OpenMW and modding tools
         self.nixosModules.vr # vr support
         self.nixosModules.sunshine
