@@ -1,0 +1,12 @@
+[
+  {
+    "pname": "Photino.Native",
+    "version": "4.0.22",
+    "hash": "sha256-owM7RGwFd6X5bw1ttMgaQ6qf+157d2OHv5IJp+VlYXs="
+  },
+  {
+    "pname": "Photino.NET",
+    "version": "4.0.16",
+    "hash": "sha256-cbxDN4nuuwYF4kYoXeZr2HGFwB0GTu8QXrED7Hzz6ps="
+  }
+]
