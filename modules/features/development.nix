@@ -38,7 +38,14 @@
         foot
         # Dev tooling
         herdr
-        devenv
+        # Backport of https://github.com/NixOS/nixpkgs/pull/607650: devenv's bundled nix 2.35
+        # doesn't build against the libgit2 2.0 used by nixComponents_git.
+        # TODO: go back to plain `devenv` once that PR reaches nixos-unstable.
+        (devenv.override {
+          nixVersions = nixVersions // {
+            nixComponents_git = nixVersions.nixComponents_2_35;
+          };
+        })
         zoxide
         zellij
         lazygit
