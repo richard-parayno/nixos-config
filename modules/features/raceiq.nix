@@ -26,6 +26,8 @@
       systemd.user.services.raceiq = {
         description = "RaceIQ telemetry server";
         wantedBy = [ "default.target" ];
+        # The login screen's user would start its own copy and hold the port
+        unitConfig.ConditionUser = "!@system";
         environment.SERVER_HOST = "127.0.0.1";
         serviceConfig = {
           ExecStart = lib.getExe raceiq;
