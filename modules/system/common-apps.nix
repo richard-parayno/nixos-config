@@ -41,7 +41,7 @@
         telegram-desktop
         spotify
         cider-2
-        libreoffice-qt
+        libreoffice
         obsidian
         # logseq
         # ytmdesktop
