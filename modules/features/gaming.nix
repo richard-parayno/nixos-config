@@ -10,7 +10,8 @@
         lsfg-vk
         lsfg-vk-ui
         boxflat
-        deadlock-mod-manager
+        # disabled: nixpkgs builds it with pnpm 11.27.0, which is marked insecure
+        # deadlock-mod-manager
         faugus-launcher
       ];
 
