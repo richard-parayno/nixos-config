@@ -33,7 +33,18 @@ in
       ];
 
       # rex shared server; members of the rex group can connect
-      services.rex.enable = true;
+      services.rex = {
+        enable = true;
+        # the default rex user has no login shell, so its terminals exit right away
+        user = userName;
+        # reachable from other devices at rex-netrunner on the tailnet
+        tailscale = {
+          enable = true;
+          hostname = "rex-netrunner";
+        };
+      };
+      # plain `rex` commands use the shared server instead of a personal one
+      environment.sessionVariables.REX_SERVER = "/run/rex/server.sock";
       users.users.${userName}.extraGroups = [ "rex" ];
 
       boot.loader.efi.canTouchEfiVariables = true;

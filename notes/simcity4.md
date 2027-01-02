@@ -99,6 +99,7 @@ tar -C ~/.local/share/Steam/steamapps/compatdata/24780/pfx/drive_c/users/steamus
 | Problem | Try |
 |---|---|
 | Black screen, or graphics glitches | Remove `aspct:scvk` in sc4pac and update; the game goes back to DirectX |
+| "Can only use 2 GB" or "4GB patch not installed" | Ignore it while the launch option from step 2 is set: the check only reads a flag in the exe. `scvk.log` should show about 4095 MB of address space. The popup is off via `DoctorDialog=false` in `scvk.ini`, so other setup warnings appear only in `scvk.log` |
 | Crashes at startup | Rename `Plugins` to `Plugins.off`. If the game then starts, a mod is the cause |
 | Crashes after adding mods | Remove the last batch in sc4pac and update |
 | Not sure a DLL loaded | Look for its `.log` file in the Plugins folder |
